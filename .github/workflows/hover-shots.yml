@@ -1,0 +1,32 @@
+name: Hover shots
+
+# Builds the Windows app and screenshots the card the pointer opens over a Word document, so what the
+# hover preview shows can be looked at instead of argued from the code. Run by hand.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: hover-shots
+      - name: Build
+        run: cargo build --release --locked -p rf-app -p rf-dialog
+      - name: Hover over a Word document
+        shell: pwsh
+        run: ./tools/hover-shots.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hover-shots
+          path: shots/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustyfiles-exe
+          path: target/release/rustyfiles.exe
