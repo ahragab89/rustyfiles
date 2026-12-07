@@ -113,7 +113,10 @@ Shot $window '1-folder-opened'
 
 # The pointer onto the row, then a wait longer than the card's delay: the card comes where the pointer rests.
 $f = [W]::Frame($window)
-$rows = @(0.16, 0.22, 0.28)
+# The first file row sits just under the list header: about a quarter of the way down the window. The
+# earlier fractions (0.16-0.28 of the frame) landed on the toolbar and the header, so the pointer never
+# reached the row and no card could open.
+$rows = @(0.235, 0.25, 0.265)
 $n = 2
 foreach ($share in $rows) {
   $x = [int]($f.l + ($f.r - $f.l) * 0.30)
