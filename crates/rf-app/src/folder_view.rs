@@ -4953,7 +4953,10 @@ impl FolderView {
                 pending.len() < 4 && pending.insert(path.clone())
             };
             if started {
+                // The text read below wants the path too: this one takes its own copy.
+                let media_path = path.clone();
                 cx.spawn(async move |this, cx| {
+            let path = media_path;
             cx.background_executor().timer(Duration::from_millis(160)).await;
             let active = this
                 .update(cx, |view, _| view.hover_detail_target.as_ref().is_some_and(|(target, current)| target == &path && *current == serial))
