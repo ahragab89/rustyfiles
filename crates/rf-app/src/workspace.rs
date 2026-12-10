@@ -6391,8 +6391,10 @@ impl Workspace {
                     .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.pin_dropped(paths, cx))),
             );
         }
-        // (the grid shows every favorite, so the block is only kept in a scroller of its own on the rail, where the tree needs the room)
-        let pins_apart = self.shows_tree(rail) && !explorer_look && rail;
+        // With the folder tree on, the favorites stand above the tree's scrolling part and stay in view while the tree is scrolled
+        // (issue 177). They keep a scroller of their own only for a list long enough to need one, and the grid makes that rare: eleven
+        // pins are four rows.
+        let pins_apart = self.shows_tree(rail) && !explorer_look;
         if explorer_look && !pins_apart {
             head = head.child(div().mx_2().mt(px(if extra_compact { 4. } else { 8. })).mb(below_divider).h(px(1.)).flex_shrink_0().bg(section_divider));
         }
@@ -6402,7 +6404,7 @@ impl Workspace {
                     .pt_1()
                     .pb_1()
                     .flex_shrink_0()
-                    .max_h(relative(0.45))
+                    .max_h(relative(0.6))
                     .overflow_y_scroll()
                     .border_b_1()
                     .border_color(if explorer_look { section_divider } else { p.divider }),
