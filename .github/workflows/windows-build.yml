@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -34,3 +34,19 @@ jobs:
         with:
           name: rustyfiles-exe
           path: target/release/rustyfiles.exe
+      # The exe on a release, so it can be fetched without the run's artifacts: the same tag and asset name every build of this
+      # branch, replaced each time.
+      - name: Publish the exe
+        if: github.ref == 'refs/heads/parity'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = 'windows-v1.2.0-rf1'
+          $asset = 'rustyfiles-v1.2.0-rf1.exe'
+          Copy-Item target/release/rustyfiles.exe "$asset"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title 'rustyfiles 1.2.0 (build fork)' --notes 'Windows build of the build fork: the sidebar favorites grid.'
+          }
+          gh release upload $tag "$asset" --clobber
