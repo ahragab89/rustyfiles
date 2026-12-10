@@ -4121,6 +4121,19 @@ impl Workspace {
                     crate::open_main_window_in_front_at(Some(Location::Path(p)), Some(WindowBounds::Windowed(b)), cx);
                 });
             })),
+            // The cascading folder menu (QTTabBar's, as Arke has it): this folder's subfolders, each of them opening its own on
+            // hover, so a folder a few levels down is two hovers away.
+            {
+                let me = me.clone();
+                let open_dir: crate::fluent_menu::OpenFolder = std::rc::Rc::new(move |p: &std::path::Path| -> crate::fluent_menu::Run {
+                    let (me, p) = (me.clone(), p.to_path_buf());
+                    std::rc::Rc::new(move |w: &mut Window, cx: &mut App| {
+                        let p = p.clone();
+                        let _ = me.update(cx, |ws, cx| ws.navigate(Location::Path(p), w, cx));
+                    })
+                });
+                crate::fluent_menu::dir_cascade(&path, open_dir)
+            },
             Item::Separator,
             if is_pinned {
                 Item::action(t!("Kenar çubuğundan kaldır"), MenuIcon::Lucide(L::PinOff), with(|ws, p, _, cx| ws.set_pinned(p, false, cx)))

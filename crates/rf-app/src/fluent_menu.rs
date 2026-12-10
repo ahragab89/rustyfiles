@@ -47,7 +47,14 @@ pub enum Sub {
     /// Filled in later through [`MenuView::set_pending`] under `key` (shell items); until
     /// then `fallback` is shown, or a "Loading…" row.
     Pending { key: &'static str, fallback: Option<Rc<Vec<Item>>> },
+    /// A level of the cascading folder menu: this folder's subfolders, read when the level opens (QTTabBar's folder menu, as Arke
+    /// has it), and each of those a level of its own, so a folder a few levels down is two hovers away. `open` makes the run that
+    /// opens a folder, for the level's own first row.
+    Dirs { path: Rc<std::path::PathBuf>, open: OpenFolder },
 }
+
+/// How a row of the cascading folder menu opens its folder in the pane the menu was opened on.
+pub type OpenFolder = Rc<dyn Fn(&std::path::Path) -> Run>;
 
 /// A small button at the leading edge of a row: a second way to do the row's thing ("Open in Terminal as
 /// administrator" as a button beside "Open in Terminal" instead of a row of its own). Its tooltip says what it does; `magic` sends a
@@ -235,6 +242,8 @@ pub struct MenuView {
     /// Keyboard highlight: (level, index).
     hl: Option<(usize, usize)>,
     pending: std::collections::HashMap<&'static str, Pending>,
+    /// The levels of the cascading folder menu, read once each: by the folder they list.
+    dirs: std::collections::HashMap<std::path::PathBuf, DirsLevel>,
     /// Rows held back until their lazy items arrive (`hold_back`): added at the end, after a line, only when something came.
     held: std::collections::HashMap<&'static str, Item>,
     hover_gen: u64,
@@ -368,6 +377,7 @@ fn show_ex(
         open: Vec::new(),
         hl: None,
         pending: Default::default(),
+        dirs: Default::default(),
         held: Default::default(),
         hover_gen: 0,
         focus: cx.focus_handle(),
@@ -1048,9 +1058,49 @@ impl MenuView {
         cx.notify();
     }
 
+    /// Reads the folder of a cascading level the first time that level opens: on a thread of its own, as a listing runs, so a slow
+    /// share never holds the menu; the level shows "Yükleniyor…" until its rows are in.
+    fn ensure_dirs(&mut self, level: usize, ix: usize, cx: &mut Context<Self>) {
+        let Some(Item::Sub { items: Sub::Dirs { path, open }, .. }) = self.levels().get(level).and_then(|l| l.get(ix)).cloned() else {
+            return;
+        };
+        if self.dirs.contains_key(path.as_path()) {
+            return;
+        }
+        let key = (*path).clone();
+        self.dirs.insert(key.clone(), DirsLevel::Loading);
+        let (tx, rx) = futures::channel::oneshot::channel();
+        let dir = key.clone();
+        let spawned = std::thread::Builder::new().name("menu-dirs".into()).spawn(move || {
+            let _ = tx.send(read_subfolders(&dir));
+        });
+        if spawned.is_err() {
+            self.dirs.insert(key, DirsLevel::Failed);
+            return;
+        }
+        // the rows are made here, on the interface's thread: they carry the runs, which the thread could not
+        cx.spawn(async move |this, cx| {
+            let listed = rx.await.ok();
+            let _ = this.update(cx, |m, cx| {
+                let rows = match listed {
+                    Some(Ok(dirs)) => dir_rows(&key, &open, dirs),
+                    _ => DirsLevel::Failed,
+                };
+                m.dirs.insert(key.clone(), rows);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn sub_items(&self, item: &Item) -> Option<Rc<Vec<Item>>> {
         match item {
             Item::Sub { items: Sub::Items(v), .. } => Some(v.clone()),
+            Item::Sub { items: Sub::Dirs { path, .. }, .. } => Some(match self.dirs.get(path.as_path()) {
+                Some(DirsLevel::Ready(v)) => v.clone(),
+                Some(DirsLevel::Failed) => Rc::new(vec![placeholder(crate::t!("Klasör okunamadı"))]),
+                _ => Rc::new(vec![placeholder(crate::t!("Yükleniyor…"))]),
+            }),
             Item::Sub { items: Sub::Pending { key, fallback }, .. } => Some(match (self.pending.get(key), fallback) {
                 (Some(Pending::Ready(v)), _) if !v.is_empty() => v.clone(),
                 (Some(Pending::Ready(_) | Pending::Failed), Some(f)) | (None, Some(f)) => f.clone(),
@@ -1090,6 +1140,7 @@ impl MenuView {
             Item::Sub { .. } => {
                 self.open.truncate(level);
                 self.open.push(ix);
+                self.ensure_dirs(level, ix, cx);
                 self.hl = Some((level + 1, usize::MAX));
                 self.skip_to_selectable(1, cx);
                 cx.notify();
@@ -1120,6 +1171,8 @@ impl MenuView {
                 m.open.truncate(level);
                 if is_sub {
                     m.open.push(ix);
+                    // a cascading folder menu's level reads its folder the first time it opens
+                    m.ensure_dirs(level, ix, cx);
                 }
                 cx.notify();
             });
@@ -1469,6 +1522,71 @@ fn explorer_icon_color(icon: L, dark: bool) -> Option<Hsla> {
         _ => return None,
     };
     Some(rgb(color).into())
+}
+
+/// A level of the cascading folder menu: being read, read, or unreadable.
+enum DirsLevel {
+    Loading,
+    Ready(Rc<Vec<Item>>),
+    Failed,
+}
+
+/// How many subfolders one level of the cascading folder menu lists: past that the level stops rather than run taller than the
+/// screen, and the folder itself is one Open away.
+const DIRS_MAX: usize = 40;
+
+/// The subfolders of `path` as (name, path), hidden ones left out, as a listing leaves them out. Runs on a thread of its own.
+fn read_subfolders(path: &std::path::Path) -> Result<Vec<(String, std::path::PathBuf)>, ()> {
+    use std::os::windows::fs::MetadataExt as _;
+    let rd = std::fs::read_dir(path).map_err(|_| ())?;
+    let mut dirs: Vec<(String, std::path::PathBuf)> = Vec::new();
+    for entry in rd.flatten() {
+        let Ok(meta) = entry.metadata() else { continue };
+        // a hidden folder (0x2) is left out, and so is anything that is not a folder
+        if !meta.is_dir() || meta.file_attributes() & 0x2 != 0 {
+            continue;
+        }
+        dirs.push((entry.file_name().to_string_lossy().into_owned(), entry.path()));
+    }
+    Ok(dirs)
+}
+
+/// One level of the cascading folder menu: the folder's own name as a row that opens it, a line, then its subfolders, each a level of
+/// its own, in the order the file list uses.
+fn dir_rows(path: &std::path::Path, open: &OpenFolder, mut dirs: Vec<(String, std::path::PathBuf)>) -> DirsLevel {
+    let turkish = crate::i18n::is_tr();
+    dirs.sort_by(|a, b| rf_win::dock::startlist::compare(&a.0, &b.0, turkish));
+    dirs.truncate(DIRS_MAX);
+    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let mut rows = vec![Item::action(name, MenuIcon::Lucide(L::Folder), open(path)), Item::Separator];
+    if dirs.is_empty() {
+        rows.push(placeholder(crate::t!("Alt klasör yok")));
+    }
+    for (label, sub) in dirs {
+        rows.push(Item::Sub {
+            hint: None,
+            mnemonic: None,
+            label: label.into(),
+            icon: MenuIcon::Lucide(L::Folder),
+            items: Sub::Dirs { path: Rc::new(sub), open: open.clone() },
+            click: None,
+        });
+    }
+    DirsLevel::Ready(Rc::new(rows))
+}
+
+/// The cascading folder menu's row as a folder menu carries it: hovering it lists this folder's subfolders, each of them a level of
+/// its own, so a folder a few levels down is two hovers away.
+pub fn dir_cascade(path: &std::path::Path, open: OpenFolder) -> Item {
+    let label = path.file_name().map_or_else(|| crate::t!("Alt klasörler").to_string(), |n| n.to_string_lossy().into_owned());
+    Item::Sub {
+        hint: None,
+        mnemonic: None,
+        label: label.into(),
+        icon: MenuIcon::Lucide(L::Folder),
+        items: Sub::Dirs { path: Rc::new(path.to_path_buf()), open },
+        click: None,
+    }
 }
 
 fn placeholder(text: &str) -> Item {

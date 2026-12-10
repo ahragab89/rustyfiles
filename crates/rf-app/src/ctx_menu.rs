@@ -418,6 +418,19 @@ impl FolderView {
                     cx.emit(FolderEvent::OpenInOtherPane(Location::Path(c.clone())))
                 })));
             }
+            // The cascading folder menu (QTTabBar's, as Arke has it): this folder's subfolders, each of them opening its own on
+            // hover, so a folder a few levels down is two hovers away.
+            if single_dir && !in_archive {
+                let me = me.clone();
+                let open_dir: fluent_menu::OpenFolder = Rc::new(move |path: &std::path::Path| -> fluent_menu::Run {
+                    let (me, path) = (me.clone(), path.to_path_buf());
+                    Rc::new(move |_w: &mut Window, cx: &mut App| {
+                        let path = path.clone();
+                        let _ = me.update(cx, |v, cx| v.navigate(Location::Path(path), cx));
+                    })
+                });
+                v.push(fluent_menu::dir_cascade(&target_dir, open_dir));
+            }
         }
         if has_files {
             let icon = icon(L::LayoutGrid);

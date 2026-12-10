@@ -1,5 +1,7 @@
 # Starts the built app on a folder with a long list of pinned folders and screenshots the sidebar, so the Favorites grid, the yellow
-# folder pictures and the folder tree under it can be looked at instead of argued from the code. Used by windows-build.yml.
+# folder pictures and the folder tree under it can be looked at instead of argued from the code; then opens a folder's menu and walks
+# the cascading folder menu two levels down, so that can be looked at too; then starts it again in the dark theme, since the runner's
+# Windows is light and the light look is all a screenshot would ever show. Used by windows-build.yml.
 $ErrorActionPreference = 'Stop'
 $out = Join-Path $PWD 'shots'
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -8,6 +10,7 @@ $build = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion')
 Log "OS build $build"
 
 Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class W {
@@ -42,6 +45,15 @@ public static class W {
     return best;
   }
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int dx, int dy, uint d, IntPtr e);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+  public static void Click(int x, int y, bool right) {
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(150);
+    uint down = right ? 0x0008u : 0x0002u, up = right ? 0x0010u : 0x0004u;
+    mouse_event(down, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(60);
+    mouse_event(up, 0, 0, 0, IntPtr.Zero);
+  }
+  public static void Key(int vk) { keybd_event((byte)vk, 0, 0, IntPtr.Zero); keybd_event((byte)vk, 0, 2, IntPtr.Zero); }
 }
 '@
 [W]::SetProcessDPIAware() | Out-Null
@@ -52,6 +64,11 @@ $cfg = Join-Path $root 'config'
 $tree = Join-Path $root 'content'
 New-Item -ItemType Directory -Force $cfg, $tree | Out-Null
 Set-Content -Path (Join-Path $tree 'notes.txt') -Value 'a file so the list is not empty'
+# The folders the cascading folder menu walks: Alpha two levels down (Alpha\Beta\Delta), so a level with subfolders of its own is
+# always there to open.
+foreach ($d in 'Alpha', 'Alpha\Beta', 'Alpha\Beta\Delta', 'Alpha\Beta\Epsilon', 'Alpha\Gamma', 'Zeta') {
+  New-Item -ItemType Directory -Force (Join-Path $tree $d) | Out-Null
+}
 
 # The pinned folders: a long list, one of them the long name he has, so the grid has to wrap and nothing may be cut off.
 $names = @('#Telegram Desktop', '2026 invoices', 'Quran pages', 'Books', 'Photos Part 2', 'Work', 'Scans', 'Projects', 'Downloads old', 'Music', 'Recipes')
@@ -61,9 +78,11 @@ foreach ($n in $names) {
   New-Item -ItemType Directory -Force $d | Out-Null
   $pins += "'" + $d + "'"
 }
-$toml = "sidebar_tree = true`nsidebar_width = 248.0`npinned = [" + ($pins -join ', ') + "]`n"
-Set-Content -Path (Join-Path $cfg 'settings.toml') -Value $toml -Encoding utf8
-Log "settings: $toml"
+function Write-Settings($theme) {
+  $toml = "sidebar_tree = true`nsidebar_width = 248.0`ntheme = `"$theme`"`npinned = [" + ($pins -join ', ') + "]`n"
+  Set-Content -Path (Join-Path $cfg 'settings.toml') -Value $toml -Encoding utf8
+  Log "settings ($theme): $toml"
+}
 
 function Shot($window, $name) {
   [W]::SetForegroundWindow($window) | Out-Null
@@ -76,18 +95,77 @@ function Shot($window, $name) {
   Log "shot $name ($width x $height)"
 }
 
-$env:RUSTYFILES_CONFIG_DIR = $cfg
-$env:RUSTYFILES_MULTI_INSTANCE = '1'
-$proc = Start-Process (Join-Path $PWD 'target\release\rustyfiles.exe') -ArgumentList @($tree) -PassThru
-$window = [IntPtr]::Zero
-for ($i = 0; $i -lt 120 -and $window -eq [IntPtr]::Zero; $i++) {
-  Start-Sleep -Milliseconds 500; $window = [W]::WindowOf([uint32]$proc.Id)
+# The whole screen: a menu opens to the right of its row and a submenu past the window's edge, so a crop around the window would cut
+# the second level off.
+function ShotFull($window, $name) {
+  [W]::SetForegroundWindow($window) | Out-Null
+  Start-Sleep 1
+  $s = [System.Windows.Forms.SystemInformation]::VirtualScreen
+  $bmp = New-Object Drawing.Bitmap $s.Width, $s.Height; $g = [Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($s.X, $s.Y, 0, 0, $bmp.Size); $bmp.Save("$out\$name.png")
+  $g.Dispose(); $bmp.Dispose()
+  Log "shot $name (full screen $($s.Width) x $($s.Height))"
 }
-if ($window -eq [IntPtr]::Zero) { throw 'no window' }
-Start-Sleep 8
-Log "consoles minimized: $([W]::HideConsoles())"
+
+function Start-App {
+  $env:RUSTYFILES_CONFIG_DIR = $cfg
+  $env:RUSTYFILES_MULTI_INSTANCE = '1'
+  $proc = Start-Process (Join-Path $PWD 'target\release\rustyfiles.exe') -ArgumentList @($tree) -PassThru
+  $window = [IntPtr]::Zero
+  for ($i = 0; $i -lt 120 -and $window -eq [IntPtr]::Zero; $i++) {
+    Start-Sleep -Milliseconds 500; $window = [W]::WindowOf([uint32]$proc.Id)
+  }
+  if ($window -eq [IntPtr]::Zero) { throw 'no window' }
+  Start-Sleep 8
+  Log "consoles minimized: $([W]::HideConsoles())"
+  [W]::SetForegroundWindow($window) | Out-Null
+  Start-Sleep 1
+  # nothing else may reach the output, or the caller gets an array instead of the one table
+  return @{ proc = $proc; window = $window }
+}
+
+# ---- the light theme: the sidebar, then the cascading folder menu
+Write-Settings 'light'
+$app = Start-App
+$window = $app.window
 Shot $window '1-sidebar'
 Start-Sleep 2
 Shot $window '2-sidebar'
-Stop-Process -Id $proc.Id -Force
+
+# The first row of the list (folders first: "Alpha"), then its menu, then the cascading row and two levels down. The offsets are from
+# the window's frame, measured on a shot of this same layout: the list's first row sits 182 px under the frame's top.
+$f = [W]::Frame($window)
+$rowX = $f.l + 400
+$rowY = $f.t + 182
+Log "frame $($f.l),$($f.t) - $($f.r),$($f.b); first row at $rowX,$rowY"
+[W]::Click($rowX, $rowY, $false)
+Start-Sleep 1
+[W]::Click($rowX, $rowY, $true)
+Start-Sleep 2
+ShotFull $window '3-menu-root'
+# down to the cascading row (Open, Open in new tab, then it) and open it
+[W]::Key(0x28); Start-Sleep -Milliseconds 250
+[W]::Key(0x28); Start-Sleep -Milliseconds 400
+ShotFull $window '4-menu-row'
+[W]::Key(0x27)
+Start-Sleep 3
+ShotFull $window '5-menu-one-level'
+# into the level's first subfolder and open that too
+[W]::Key(0x28); Start-Sleep -Milliseconds 400
+[W]::Key(0x27)
+Start-Sleep 3
+ShotFull $window '6-menu-two-levels'
+[W]::Key(0x1B)
+Start-Sleep 1
+Stop-Process -Id $app.proc.Id -Force
+Log 'light pass done'
+
+# ---- the dark theme: the runner's Windows is light, so "system" is what the shots above show; the dark look needs asking for
+Write-Settings 'dark'
+$app = Start-App
+Shot $app.window '7-sidebar-dark'
+Start-Sleep 2
+Shot $app.window '8-sidebar-dark'
+Stop-Process -Id $app.proc.Id -Force
+Log 'dark pass done'
 Log 'done'
