@@ -6245,7 +6245,7 @@ impl Workspace {
         // files are dragged. (That row first stood under the pins and pushed everything below it down, issue 301; then the header said
         // it itself.)
         let pins_folded = folded("pinned");
-        let pin_header = self.sidebar_fold(header(t!("Sabitlenenler")), t!("Sabitlenenler"), "pinned", pins_folded, rail, p, cx);
+        let pin_header = self.sidebar_fold(header(t!("Favoriler")), t!("Favoriler"), "pinned", pins_folded, rail, p, cx);
         // (folded, there are no pins on screen: a folder dropped on the heading lights it up and is pinned at the end, as with none
         // pinned, and an open pinned folder is the tree's to show)
         let pinned = if pins_folded { Vec::new() } else { pinned };
@@ -6298,6 +6298,7 @@ impl Workspace {
         // of the list being cut to 45% of the sidebar with a scrollbar of its own (his words: the pinned folders "must all show inside
         // the left sidebar, complete, not clipped"). On the rail the tiles do not fit: there the pins stay one-line rows.
         let mut fav_grid = div().grid().grid_cols(3).gap_1().w_full();
+        let mut fav_tiles = 0usize;
         if !rail {
             let user_folders = self.places.read(cx).user_folders.clone();
             let taken: Vec<PathBuf> = pinned.iter().map(|f| f.path.clone()).collect();
@@ -6307,6 +6308,7 @@ impl Workspace {
                 let loc = Location::Path(f.path.clone());
                 let tile = self.sidebar_tile(("sb-fav-user", i).into(), f.icon, crate::i18n::td(&f.title), loc.clone(), cur == loc, p, cx);
                 fav_grid = fav_grid.child(div().id(("sb-fav-user-slot", i)).w_full().min_w_0().child(tile));
+                fav_tiles += 1;
             }
         }
         for (i, f) in pinned.into_iter().enumerate() {
@@ -6348,6 +6350,7 @@ impl Workspace {
                 head = head.child(cell);
             } else {
                 fav_grid = fav_grid.child(cell);
+                fav_tiles += 1;
             }
         }
         if !rail {
@@ -6404,8 +6407,10 @@ impl Workspace {
                     .pt_1()
                     .pb_1()
                     .flex_shrink_0()
-                    .max_h(relative(0.6))
-                    .overflow_y_scroll()
+                    // The grid is drawn whole (his words: every pinned folder shows, not clipped). Only a list long enough to
+                    // swallow the tree, more than six rows of tiles, gets a scroller of its own; a half-drawn row of tiles is what
+                    // the cap did to eleven pins.
+                    .when(fav_tiles > 18, |d| d.max_h(relative(0.6)).overflow_y_scroll())
                     .border_b_1()
                     .border_color(if explorer_look { section_divider } else { p.divider }),
             )

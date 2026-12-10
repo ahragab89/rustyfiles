@@ -305,6 +305,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Yeni sekme  (Ctrl+T)", "New tab  (Ctrl+T)"),
     ("Ana Sayfa", "Home"),
     ("Sabitlenenler", "Pinned"),
+    ("Favoriler", "Favorites"),
     ("Bulut ve Linux", "Cloud and Linux"),
     ("Etiketler", "Tags"),
     ("değişiklik", "changes"),
