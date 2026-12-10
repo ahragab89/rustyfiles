@@ -50,3 +50,7 @@ jobs:
             gh release create $tag --title 'rustyfiles 1.2.0 (build fork)' --notes 'Windows build of the build fork: the sidebar favorites grid.'
           }
           gh release upload $tag "$asset" --clobber
+          # The screenshots go on the release too, so the build can be looked at without the run's artifacts.
+          if (Test-Path shots) {
+            Get-ChildItem shots -Filter *.png | ForEach-Object { gh release upload $tag $_.FullName --clobber }
+          }
