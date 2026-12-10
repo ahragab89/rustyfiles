@@ -5602,6 +5602,87 @@ impl Workspace {
         .detach();
     }
 
+    /// A favorite's tile in the sidebar's Favorites grid: the folder's Windows picture over its name, three to a row (the way the
+    /// pinned folders are drawn in the sidebar of Arke, the reference he points at). [`sidebar_item`](Self::sidebar_item) draws the
+    /// same place as one line; a tile is that place, taller and narrower.
+    fn sidebar_tile(
+        &self,
+        id: ElementId,
+        icon: L,
+        label: String,
+        target: Location,
+        active: bool,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let target2 = target.clone();
+        let menu_path = target.path().map(Path::to_path_buf);
+        let drop_dir = target.path().map(Path::to_path_buf);
+        let (drop_bg, drop_border) = (p.selection, p.accent);
+        // The folder's own picture from Windows: the yellow folder Explorer draws (a folder's custom icon when it has one), not the
+        // outline glyph the interface's own set draws (his words: "Folders must carry the yellow Windows folder icon").
+        let picture = target
+            .path()
+            .and_then(|path| self.images.update(cx, |images, cx| images.shell_icon_ui(&path.to_string_lossy(), 20, cx)));
+        let tip = label.clone();
+        v_flex()
+            .id(id)
+            .role(Role::ListItem)
+            .aria_label(label.clone())
+            .aria_selected(active)
+            .h(px(56.))
+            .w_full()
+            .min_w_0()
+            .items_center()
+            .justify_center()
+            .gap(px(4.))
+            .rounded(theme::RADIUS_SM)
+            .cursor_pointer()
+            .when(active, |d| d.bg(p.selection))
+            .when(!active, |d| d.hover(|s| s.bg(p.hover)))
+            .child(match picture {
+                Some(pic) => img(pic).size(px(20.)).object_fit(ObjectFit::Contain).flex_shrink_0().into_any_element(),
+                None => Icon::new(icon).size(px(20.)).text_color(p.accent).flex_shrink_0().into_any_element(),
+            })
+            .child(
+                div()
+                    .w_full()
+                    .px(px(2.))
+                    .text_size(px(12.))
+                    .text_center()
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(label),
+            )
+            .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx))
+            .on_click(cx.listener(move |this, _, window, cx| this.navigate(target.clone(), window, cx)))
+            .when_some(menu_path, |d, path| {
+                d.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.sidebar_menu(path.clone(), window, cx);
+                    }),
+                )
+            })
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                    this.open_tab_as_set(target2.clone(), ev.modifiers.shift, window, cx);
+                }),
+            )
+            .when_some(drop_dir, |d, dir| {
+                let row = dir.clone();
+                let cue_dir = dir.clone();
+                d.drag_over::<ExternalPaths>(move |s, _, _, cx| {
+                    s.bg(crate::spring_load::cue(&cue_dir, drop_bg, drop_border, cx)).border_1().border_color(drop_border)
+                })
+                .on_drag_move::<ExternalPaths>(crate::folder_view::drop_effect_over(dir.clone()))
+                .on_drop(cx.listener(move |_, paths: &ExternalPaths, _, cx| drop_files(paths, row.clone(), cx)))
+            })
+    }
+
     fn sidebar_item(
         &self,
         id: ElementId,
@@ -6212,8 +6293,24 @@ impl Workspace {
             crate::places::pin_labels(&named)
         };
         let mut recycle_item = bin_layout.recycle_in_pinned.then(|| self.pinned_recycle_item(p, cx).into_any_element());
+        // The favorites as tiles, three to a row (the sidebar of Arke he points at): the three folders Windows keeps for him, then the
+        // pinned ones. Every favorite is drawn: the grid wraps to as many rows as it takes and the sidebar scrolls as a whole, instead
+        // of the list being cut to 45% of the sidebar with a scrollbar of its own (his words: the pinned folders "must all show inside
+        // the left sidebar, complete, not clipped"). On the rail the tiles do not fit: there the pins stay one-line rows.
+        let mut fav_grid = div().grid().grid_cols(3).gap_1().w_full();
+        if !rail {
+            let user_folders = self.places.read(cx).user_folders.clone();
+            let taken: Vec<PathBuf> = pinned.iter().map(|f| f.path.clone()).collect();
+            for (i, known) in [rf_win::KnownFolder::Desktop, rf_win::KnownFolder::Downloads, rf_win::KnownFolder::Documents].into_iter().enumerate() {
+                // (a folder already pinned is drawn as the pin it is, in its place among the pins: one tile, not two)
+                let Some((_, f)) = user_folders.iter().find(|(k, f)| *k == known && !taken.contains(&f.path)) else { continue };
+                let loc = Location::Path(f.path.clone());
+                let tile = self.sidebar_tile(("sb-fav-user", i).into(), f.icon, crate::i18n::td(&f.title), loc.clone(), cur == loc, p, cx);
+                fav_grid = fav_grid.child(div().id(("sb-fav-user-slot", i)).w_full().min_w_0().child(tile));
+            }
+        }
         for (i, f) in pinned.into_iter().enumerate() {
-            if recycle_position == Some(i) {
+            if rail && recycle_position == Some(i) {
                 head = head.children(recycle_item.take());
             }
             let loc = Location::Path(f.path.clone());
@@ -6222,12 +6319,17 @@ impl Workspace {
             let drag = PinDrag { ix: i, path: f.path.clone(), title: title.clone().into() };
             let target_path = f.path.clone();
             let recycle_target = f.path.clone();
-            let item = self.sidebar_item(("sb-pin", i).into(), f.icon, p.accent, title, loc, active, true, None, p, cx, crate::icon_theme::FOLDER_NAMES);
+            let item = if rail {
+                self.sidebar_item(("sb-pin", i).into(), f.icon, p.accent, title, loc, active, true, None, p, cx, crate::icon_theme::FOLDER_NAMES)
+                    .into_any_element()
+            } else {
+                self.sidebar_tile(("sb-fav", i).into(), f.icon, title, loc, active, p, cx).into_any_element()
+            };
             // drag a pin onto another to reorder
-            head = head.child(
-                div()
+            let cell = div()
                     .id(("sb-pin-wrap", i))
-                    .when(explorer_look, |d| d.flex_shrink_0())
+                    .when(explorer_look && rail, |d| d.flex_shrink_0())
+                    .when(!rail, |d| d.w_full().min_w_0())
                     .on_drag(drag, |d: &PinDrag, _, _, cx| cx.new(|_| d.clone()))
                     .drag_over::<PinDrag>(move |s, d: &PinDrag, _, _| {
                         // moving down inserts after the target, moving up before it
@@ -6241,8 +6343,15 @@ impl Workspace {
                     // a bookmark dropped on a pin is pinned too
                     .drag_over::<bookmarks_bar::BookmarkDrag>(move |s, _, _, _| s.border_t_2().border_color(accent))
                     .on_drop(cx.listener(|this, d: &bookmarks_bar::BookmarkDrag, _, cx| this.pin_bookmark(d, cx)))
-                    .child(item),
-            );
+                    .child(item);
+            if rail {
+                head = head.child(cell);
+            } else {
+                fav_grid = fav_grid.child(cell);
+            }
+        }
+        if !rail {
+            head = head.child(fav_grid);
         }
         // HyperDownload, when the user pinned it: right under the pinned folders
         if hd_top {
@@ -6282,7 +6391,8 @@ impl Workspace {
                     .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.pin_dropped(paths, cx))),
             );
         }
-        let pins_apart = self.shows_tree(rail) && !explorer_look;
+        // (the grid shows every favorite, so the block is only kept in a scroller of its own on the rail, where the tree needs the room)
+        let pins_apart = self.shows_tree(rail) && !explorer_look && rail;
         if explorer_look && !pins_apart {
             head = head.child(div().mx_2().mt(px(if extra_compact { 4. } else { 8. })).mb(below_divider).h(px(1.)).flex_shrink_0().bg(section_divider));
         }

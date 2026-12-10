@@ -1,0 +1,36 @@
+name: Windows build
+
+# Builds the Windows app on every push to the parity branch and on main, and screenshots the sidebar, so what a build looks like
+# can be seen instead of argued from the code. The exe and the shots come back as artifacts of the run.
+on:
+  push:
+    branches: [parity, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: win-build
+      - name: Build
+        run: cargo build --release --locked -p rf-app -p rf-dialog
+      - name: Sidebar shots
+        shell: pwsh
+        run: ./tools/sidebar-shots.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sidebar-shots
+          path: shots/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustyfiles-exe
+          path: target/release/rustyfiles.exe
