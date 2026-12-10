@@ -5630,7 +5630,9 @@ impl Workspace {
             .role(Role::ListItem)
             .aria_label(label.clone())
             .aria_selected(active)
-            .h(px(56.))
+            // 48 rather than 56: five rows of tiles were eating the room the folder tree needs at the bottom of the sidebar, and a
+            // section heading under the tree was left half drawn. The picture and the name fit the shorter tile as they are.
+            .h(px(48.))
             .w_full()
             .min_w_0()
             .items_center()
