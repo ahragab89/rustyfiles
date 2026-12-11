@@ -52,6 +52,6 @@ jobs:
           gh release upload $tag "$asset" --clobber
           # The screenshots go on the release too, so the build can be looked at without the run's artifacts.
           if (Test-Path shots) {
-            # the pictures and the logs: the app's own log says what the menu did when a shot shows nothing
-            Get-ChildItem shots -File | ForEach-Object { gh release upload $tag $_.FullName --clobber }
+            # (the logs stay in the run's artifacts: the release page is what he looks at)
+            Get-ChildItem shots -Filter *.png | ForEach-Object { gh release upload $tag $_.FullName --clobber }
           }

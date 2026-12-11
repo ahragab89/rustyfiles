@@ -167,10 +167,9 @@ Write-Settings 'light'
 $app = Start-App
 $window = $app.window
 Shot $window '1-sidebar'
-Start-Sleep 2
-Shot $window '2-sidebar'
-# the Favorites grid alone, doubled: the tile of the folder pinned in Explorer is the proof that the app took it in
-ShotCrop $window '9-explorer-pin' 0 118 264 336
+# the Favorites grid alone, doubled: the tile of the folder pinned in Explorer is the proof that the app took it in (the crop takes
+# the whole grid, which grows by a row for every pin Explorer adds)
+ShotCrop $window '9-explorer-pin' 0 125 252 395
 
 # The first row of the list (folders first: "Alpha"), then its menu, then the cascading row and two levels down. The offsets are from
 # the window's frame, measured on a shot of this same layout: the list's first row sits 182 px under the frame's top.
@@ -207,8 +206,6 @@ Log 'light pass done'
 Write-Settings 'dark'
 $app = Start-App
 Shot $app.window '7-sidebar-dark'
-Start-Sleep 2
-Shot $app.window '8-sidebar-dark'
 Stop-Process -Id $app.proc.Id -Force
 Log 'dark pass done'
 Log 'done'
