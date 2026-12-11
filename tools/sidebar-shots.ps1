@@ -141,24 +141,26 @@ Shot $window '2-sidebar'
 # The first row of the list (folders first: "Alpha"), then its menu, then the cascading row and two levels down. The offsets are from
 # the window's frame, measured on a shot of this same layout: the list's first row sits 182 px under the frame's top.
 $f = [W]::Frame($window)
-Log "frame $($f.l),$($f.t) - $($f.r),$($f.b)"
-# The menu is opened on the sidebar's own tile for the Books pin (the first column of the grid, third row), not on the file list: a
-# level stands to the right of its parent, and three levels only fit on this screen's 1024 px when the menu starts at the left edge.
-# The clicks are the way through, as a pointer does it: the folder's own row opens its level, and a row of that level opens the next.
-$tileX = $f.l + 73
-$tileY = $f.t + 315
+# the first row of the list (folders first: "Alpha") sits 182 px under the frame's top
+$rowX = $f.l + 400
+$rowY = $f.t + 182
+Log "frame $($f.l),$($f.t) - $($f.r),$($f.b); first row at $rowX,$rowY"
 [W]::SetForegroundWindow($window) | Out-Null
 Start-Sleep -Milliseconds 500
-[W]::Click($tileX, $tileY, $true)
+[W]::Click($rowX, $rowY, $false)
+Start-Sleep 1
+[W]::Click($rowX, $rowY, $true)
 Start-Sleep 2
 ShotFull $window '3-menu-root'
-# the menu's first row stands 63 px under its top and a row every 32 px: Open, Open in new tab, Open in new window, then the folder's
-# own row, which is the cascade
-[W]::Click($f.l + 193, $f.t + 467, $false)
+# The menu opens at the cursor, so its rows stand at fixed offsets from the click: the quick bar, then a row every 32 px. The folder's
+# own row (the cascade) is the fourth of them, and a click on it opens the level that stands to the right. Clicks, not the pointer's
+# hover: the root menu keeps the mouse capture while it is open, so a move the script makes lands on the menu window and never reaches
+# the level's own window - a click does, and it runs the same row action a hover runs.
+[W]::Click($rowX + 120, $rowY + 120, $false)
 Start-Sleep 3
 ShotFull $window '4-menu-level1'
-# the level's first row is the folder itself, then its first subfolder: Alpha
-[W]::Click($f.l + 435, $f.t + 513, $false)
+# the level's first row is the folder itself, then its first subfolder: one click further down
+[W]::Click($rowX + 360, $rowY + 160, $false)
 Start-Sleep 3
 ShotFull $window '5-menu-level2'
 [W]::Key(0x1B)
