@@ -98,8 +98,8 @@ function Shot($window, $name) {
 # The whole screen: a menu opens to the right of its row and a submenu past the window's edge, so a crop around the window would cut
 # the second level off.
 function ShotFull($window, $name) {
-  [W]::SetForegroundWindow($window) | Out-Null
-  Start-Sleep 1
+  # (the menu is a window of its own and closes when the main window is raised, so this one does not touch the foreground)
+  Start-Sleep -Milliseconds 400
   $s = [System.Windows.Forms.SystemInformation]::VirtualScreen
   $bmp = New-Object Drawing.Bitmap $s.Width, $s.Height; $g = [Drawing.Graphics]::FromImage($bmp)
   $g.CopyFromScreen($s.X, $s.Y, 0, 0, $bmp.Size); $bmp.Save("$out\$name.png")
@@ -138,6 +138,8 @@ $f = [W]::Frame($window)
 $rowX = $f.l + 400
 $rowY = $f.t + 182
 Log "frame $($f.l),$($f.t) - $($f.r),$($f.b); first row at $rowX,$rowY"
+[W]::SetForegroundWindow($window) | Out-Null
+Start-Sleep -Milliseconds 500
 [W]::Click($rowX, $rowY, $false)
 Start-Sleep 1
 [W]::Click($rowX, $rowY, $true)
