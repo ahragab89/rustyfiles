@@ -129,6 +129,7 @@ pub fn set_min_size(hwnd: isize, size: Option<(u16, u16)>) {
 /// it - the two halves of the blink that makes the window easy to find on the taskbar. The taskbar button, Alt+Tab and the
 /// window's own frame draw the window's icon, so all three follow.
 pub fn set_window_icon(hwnd: isize, resource: u16) {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, SendMessageW, WM_SETICON};
     let h = HWND(hwnd as *mut _);
