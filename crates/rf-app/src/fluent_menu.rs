@@ -1558,7 +1558,9 @@ fn dir_rows(path: &std::path::Path, open: &OpenFolder, mut dirs: Vec<(String, st
     dirs.sort_by(|a, b| rf_win::dock::startlist::compare(&a.0, &b.0, turkish));
     dirs.truncate(DIRS_MAX);
     let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-    let mut rows = vec![Item::action(name, MenuIcon::Lucide(L::Folder), open(path)), Item::Separator];
+    // (a run is an Rc, which is not itself an Fn: the row gets a closure that calls it)
+    let open_run = open(path);
+    let mut rows = vec![Item::action(name, MenuIcon::Lucide(L::Folder), move |w, cx| open_run(w, cx)), Item::Separator];
     if dirs.is_empty() {
         rows.push(placeholder(crate::t!("Alt klasör yok")));
     }
