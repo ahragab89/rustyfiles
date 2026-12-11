@@ -10,15 +10,17 @@ use std::time::Duration;
 use velopack::sources::GithubSource;
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager, VelopackApp};
 
-pub const REPO: &str = "https://github.com/gelenmedya/rustyfiles";
+/// This fork's own repository: an update check must never fetch the copy this build is a fork of, or the fork would be replaced
+/// by it. (The fork publishes plain Windows builds, not Velopack packages, so a check simply finds nothing to install.)
+pub const REPO: &str = "https://github.com/ahragab89/rustyfiles";
 /// AppUserModelID of the installed app (Velopack names shortcuts "velopack.<pack id>").
-pub const APP_ID: &str = "velopack.rustyfiles";
+pub const APP_ID: &str = "velopack.rustyfiles-fork";
 
 /// The id this copy's windows have on the taskbar: the portable copy's own, so that its windows neither group under the installed
 /// copy's pinned button nor start the installed copy from it (discussion 1208). Notifications keep [`APP_ID`], which is the one
 /// a shortcut is registered for.
 pub fn window_app_id() -> &'static str {
-    if rf_win::portable::data_dir().is_some() { "velopack.rustyfiles.portable" } else { APP_ID }
+    if rf_win::portable::data_dir().is_some() { "velopack.rustyfiles-fork.portable" } else { APP_ID }
 }
 
 /// Whether a process started with this first argument may apply a waiting update as it starts. Velopack does that before any code
@@ -273,7 +275,7 @@ pub fn version_full() -> String {
 
 pub fn version() -> String {
     static V: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    V.get_or_init(|| manager().map(|m| m.get_current_version_as_string()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())).clone()
+    V.get_or_init(|| manager().map(|m| m.get_current_version_as_string()).unwrap_or_else(|| crate::version::VERSION.to_string())).clone()
 }
 
 /// Whether the difference packages between the installed version and the newest one are less to download than the full package.

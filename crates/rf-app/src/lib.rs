@@ -76,6 +76,7 @@ mod nav_touch;
 mod ui_stall;
 mod places;
 mod quick_access;
+mod version;
 mod settings;
 mod settings_merge;
 mod shellless;
@@ -234,7 +235,7 @@ pub(crate) enum DialogReg {
 /// instead, is removed. Returns whether the registration changed.
 pub(crate) fn dialog_registration(mode: DialogReg) -> anyhow::Result<bool> {
     use rf_win::dialog_reg as reg;
-    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or_else(|| anyhow::anyhow!("no LOCALAPPDATA"))?).join("rustyfiles").join("dialog");
+    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or_else(|| anyhow::anyhow!("no LOCALAPPDATA"))?).join(rf_win::identity::ID).join("dialog");
     // nothing of ours registered and no copies kept: nothing to follow, and no folder is made (issue 657: the portable copy made
     // %LocalAppData%\rustyfiles at every start)
     if mode == DialogReg::Follow && !root.exists() && !reg::any_ours(reg::CLASSES) {
@@ -319,7 +320,7 @@ fn dialog_copy(root: &std::path::Path) -> Option<String> {
     if !dst.exists() {
         std::fs::create_dir_all(&dir).ok()?;
         grant_app_packages(&dir);
-        let part = dir.join("rustyfiles_dialog.dll.part");
+        let part = dir.join(rf_win::identity::DIALOG_DLL).with_extension("dll.part");
         std::fs::copy(&src, &part).ok()?;
         std::fs::rename(&part, &dst).ok()?;
     }
@@ -367,7 +368,7 @@ mod grant_tests {
         let dir = std::env::temp_dir().join(format!("rf-grant-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         super::grant_app_packages(&dir);
-        let file = dir.join("rustyfiles_dialog.dll");
+        let file = dir.join(rf_win::identity::DIALOG_DLL);
         std::fs::write(&file, b"x").unwrap();
         // the file copied in after inherits the grant; SDDL (SIDs, not localized names):
         // AC is ALL APPLICATION PACKAGES, S-1-15-2-2 ALL RESTRICTED APPLICATION PACKAGES
@@ -943,7 +944,7 @@ pub fn main() {
     // (nor from the switcher preview, a try-out of one window: it re-points nothing in the registry, config directory or not)
     // (nor from a portable copy while the installed one is there: those registrations are the installed copy's, discussion 1208)
     let portable_beside_installed = rf_win::portable::data_dir().is_some()
-        && std::env::var_os("LOCALAPPDATA").is_some_and(|d| std::path::Path::new(&d).join(r"rustyfiles\current\rustyfiles.exe").is_file());
+        && std::env::var_os("LOCALAPPDATA").is_some_and(|d| std::path::Path::new(&d).join(rf_win::identity::ID).join("current").join(rf_win::identity::EXE).is_file());
     let registers = pick.is_none() && !dock && !switcher_preview && std::env::var_os("RUSTYFILES_CONFIG_DIR").is_none() && !portable_beside_installed;
     std::thread::spawn(move || {
         // copies opened/copied out of archives days ago, and drops from archivers a transfer never finished with
@@ -1065,7 +1066,7 @@ pub fn main() {
             if !background_start && !no_window {
                 crate::i18n::set(settings::Settings::load().language);
                 rf_win::single_instance::notice(
-                    "rustyfiles",
+                    rf_win::identity::NAME,
                     t!("rustyfiles zaten yönetici olarak çalışıyor ve normal açılan bir rustyfiles ona ulaşamıyor. O pencereyi kullanın ya da onu kapatıp rustyfiles'ı yeniden açın."),
                 );
             }

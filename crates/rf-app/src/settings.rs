@@ -2973,7 +2973,7 @@ show_hidden = true").unwrap();
     }
 }
 
-/// Where data that can be rebuilt lives (remembered folder sizes): `%LOCALAPPDATA%\rustyfiles`,
+/// Where data that can be rebuilt lives (remembered folder sizes): `%LOCALAPPDATA%\rustyfiles-fork`,
 /// or `RUSTYFILES_CONFIG_DIR` when set, so test copies keep their data apart.
 pub fn local_data_dir() -> Option<std::path::PathBuf> {
     if let Some(d) = std::env::var_os("RUSTYFILES_CONFIG_DIR").filter(|d| !d.is_empty()) {
@@ -2983,10 +2983,14 @@ pub fn local_data_dir() -> Option<std::path::PathBuf> {
     if let Some(d) = rf_win::portable::data_dir() {
         return Some(d);
     }
-    dirs::data_local_dir().map(|d| d.join("rustyfiles"))
+    dirs::data_local_dir().map(|d| d.join(rf_win::identity::ID))
 }
 
-/// `%APPDATA%\rustyfiles`, or `RUSTYFILES_CONFIG_DIR` when set (portable use, tests).
+/// `%APPDATA%\rustyfiles-fork`, or `RUSTYFILES_CONFIG_DIR` when set (portable use, tests).
+///
+/// This build's own folder: the copy it is a fork of keeps `%APPDATA%\rustyfiles`, and two file managers that share a settings
+/// file overwrite each other's settings, tabs and window place. A fork that ran before it had its own folder takes that folder's
+/// settings over once (the file is copied, the old folder is left alone and never read again).
 pub fn app_dir() -> Option<std::path::PathBuf> {
     if let Some(d) = std::env::var_os("RUSTYFILES_CONFIG_DIR").filter(|d| !d.is_empty()) {
         return Some(std::path::PathBuf::from(d));
@@ -2995,7 +2999,17 @@ pub fn app_dir() -> Option<std::path::PathBuf> {
     if let Some(d) = rf_win::portable::data_dir() {
         return Some(d);
     }
-    dirs::config_dir().map(|d| d.join("rustyfiles"))
+    let base = dirs::config_dir()?;
+    let dir = base.join(rf_win::identity::ID);
+    if !dir.join("settings.toml").exists()
+        && let Some(old) = base.join("rustyfiles").join("settings.toml").is_file().then(|| base.join("rustyfiles"))
+    {
+        // (a copy of the fork from before it had its own folder: what is there is this copy's, taken over once)
+        if std::fs::create_dir_all(&dir).is_ok() && std::fs::copy(old.join("settings.toml"), dir.join("settings.toml")).is_ok() {
+            log::info!("settings: taken over from {}", old.display());
+        }
+    }
+    Some(dir)
 }
 
 #[cfg(test)]
@@ -3311,7 +3325,7 @@ fn sync_name_index(on: bool, excluded: &[String], hard_drives: bool, drives: &[S
         // a copy with its own settings folder (tests, portable) keeps its index there too
         let dir = match std::env::var_os("RUSTYFILES_CONFIG_DIR").map(std::path::PathBuf::from).or_else(rf_win::portable::data_dir) {
             Some(cfg) => cfg.join("index"),
-            None => std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, std::path::PathBuf::from).join("rustyfiles").join("index"),
+            None => std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, std::path::PathBuf::from).join(rf_win::identity::ID).join("index"),
         };
         // RUSTYFILES_INDEX_ROOTS="E:\;F:\" picks the roots (testing)
         let roots = match std::env::var("RUSTYFILES_INDEX_ROOTS") {

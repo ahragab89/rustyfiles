@@ -1621,7 +1621,7 @@ impl Workspace {
         pk.filter_ix.set(ix);
         let patterns = pk.patterns();
         // Save: the name's extension follows the chosen type, as in Windows' own dialog (issue 424)
-        if pk.req.mode == rustyfiles_dialog::proto::Mode::Save {
+        if pk.req.mode == rustyfiles_fork_dialog::proto::Mode::Save {
             let typed = pk.name.read(cx).value().to_string();
             if let Some(name) = crate::picker::renamed_for_type(&typed, &before, &patterns) {
                 pk.name.update(cx, |st, cx| st.set_value(name, window, cx));
@@ -8476,7 +8476,7 @@ impl Render for Workspace {
         });
         // Taskbar title follows the active folder. With a plain hyphen, as Windows' own titles have ("Downloads - File Explorer");
         // the em dash was the odd one out on the taskbar and in Alt+Tab (discussion 861).
-        let title = format!("{} - rustyfiles", self.active_tab().read(cx).title(cx));
+        let title = format!("{} - {}", self.active_tab().read(cx).title(cx), crate::version::TITLE);
         if title != self.last_title {
             window.set_window_title(&title);
             self.last_title = title;
@@ -9072,7 +9072,7 @@ impl Render for Workspace {
                                         return;
                                     }
                                     let Some(s) = this.picker() else { return };
-                                    use rustyfiles_dialog::proto::Mode;
+                                    use rustyfiles_fork_dialog::proto::Mode;
                                     match (k.key.as_str(), s.req.mode) {
                                         ("s", Mode::Save | Mode::Folder) | ("o", Mode::Open | Mode::Folder) => {
                                             cx.stop_propagation();

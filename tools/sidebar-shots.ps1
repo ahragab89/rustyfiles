@@ -53,6 +53,7 @@ public static class W {
     mouse_event(down, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(60);
     mouse_event(up, 0, 0, 0, IntPtr.Zero);
   }
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int h2, bool repaint);
   public static void Key(int vk) { keybd_event((byte)vk, 0, 0, IntPtr.Zero); keybd_event((byte)vk, 0, 2, IntPtr.Zero); }
 }
 '@
@@ -133,7 +134,7 @@ function Start-App {
   $env:RUSTYFILES_MULTI_INSTANCE = '1'
   # the app logs at warn and up by default; the menu's own lines (menu-dirs) are info, and the log comes back with the shots
   $env:RUST_LOG = 'info'
-  $proc = Start-Process (Join-Path $PWD 'target\release\rustyfiles.exe') -ArgumentList @($tree) -PassThru
+  $proc = Start-Process (Join-Path $PWD 'target\release\rustyfiles-fork.exe') -ArgumentList @($tree) -PassThru
   $window = [IntPtr]::Zero
   for ($i = 0; $i -lt 120 -and $window -eq [IntPtr]::Zero; $i++) {
     Start-Sleep -Milliseconds 500; $window = [W]::WindowOf([uint32]$proc.Id)
@@ -208,4 +209,44 @@ $app = Start-App
 Shot $app.window '7-sidebar-dark'
 Stop-Process -Id $app.proc.Id -Force
 Log 'dark pass done'
+
+# ---- side by side with the copy this build is a fork of, and the registrations each of them writes.
+# The upstream build comes out of its own release package (a zip), not from an install: it runs beside ours exactly as an installed
+# copy would, and its own first start writes its shell registrations the way an installed copy's does. Ours is started the same way
+# (no RUSTYFILES_CONFIG_DIR, so it registers too, and keeps its settings in %APPDATA%\rustyfiles-fork).
+try {
+  Remove-Item Env:RUSTYFILES_CONFIG_DIR -ErrorAction SilentlyContinue
+  $up = Join-Path $root 'upstream'
+  $nupkg = Join-Path $root 'upstream.zip'
+  Invoke-WebRequest -Uri 'https://github.com/gelenmedya/rustyfiles/releases/download/v1.2.0/rustyfiles-1.2.0-full.nupkg' -OutFile $nupkg -UseBasicParsing -TimeoutSec 300
+  Expand-Archive -Path $nupkg -DestinationPath $up -Force
+  $upExe = Get-ChildItem $up -Recurse -Filter 'rustyfiles.exe' | Select-Object -First 1
+  Log "upstream: $($upExe.FullName) ($($upExe.Length) bytes)"
+  $upProc = Start-Process $upExe.FullName -ArgumentList @($tree) -PassThru
+  $upWin = [IntPtr]::Zero
+  for ($i = 0; $i -lt 120 -and $upWin -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $upWin = [W]::WindowOf([uint32]$upProc.Id) }
+  Log "upstream window: $upWin"
+  Start-Sleep 10
+  $forkProc = Start-Process (Join-Path $PWD 'target\release\rustyfiles-fork.exe') -ArgumentList @($tree) -PassThru
+  $forkWin = [IntPtr]::Zero
+  for ($i = 0; $i -lt 120 -and $forkWin -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $forkWin = [W]::WindowOf([uint32]$forkProc.Id) }
+  Log "fork window: $forkWin"
+  Start-Sleep 10
+  if ($upWin -ne [IntPtr]::Zero -and $forkWin -ne [IntPtr]::Zero) {
+    [W]::MoveWindow($forkWin, 0, 0, 510, 700, $true) | Out-Null
+    [W]::MoveWindow($upWin, 512, 0, 510, 700, $true) | Out-Null
+    Start-Sleep 2
+    ShotFull $forkWin '10-side-by-side'
+  }
+  Log "titles: fork='$((Get-Process -Id $forkProc.Id).MainWindowTitle)' upstream='$((Get-Process -Id $upProc.Id).MainWindowTitle)'"
+  Log "settings folders: rustyfiles-fork=$(Test-Path (Join-Path $env:APPDATA 'rustyfiles-fork')) rustyfiles=$(Test-Path (Join-Path $env:APPDATA 'rustyfiles'))"
+  foreach ($k in 'HKCU:\Software\Classes\RustyFilesFork.Archive\shell\open\command', 'HKCU:\Software\Classes\rustyfiles.Archive\shell\open\command', 'HKCU:\Software\Classes\Folder\shell\open\command') {
+    $v = (Get-ItemProperty -Path $k -Name '(default)' -ErrorAction SilentlyContinue).'(default)'
+    Log "registry $k = $v"
+  }
+  Stop-Process -Id $forkProc.Id -Force -ErrorAction SilentlyContinue
+  Stop-Process -Id $upProc.Id -Force -ErrorAction SilentlyContinue
+} catch {
+  Log "side by side: $($_.Exception.Message)"
+}
 Log 'done'

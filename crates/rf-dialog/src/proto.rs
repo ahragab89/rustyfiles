@@ -78,14 +78,14 @@ pub struct Response {
 }
 
 /// The programs whose Open / Save windows stay Windows' own (issue 371: "a per-app blacklist ... One incompatible app wouldn't
-/// force the feature off for everyone"): one program name per line ("myapp.exe"), in `%LOCALAPPDATA%\rustyfiles`. rustyfiles
+/// force the feature off for everyone"): one program name per line ("myapp.exe"), in `%LOCALAPPDATA%\rustyfiles-fork`. rustyfiles
 /// writes it from its settings (`Settings::dialog_windows_apps`); the DLL, loaded in the app that asks, only reads it. A test
 /// copy (`RUSTYFILES_CONFIG_DIR`) keeps its own.
 pub fn windows_apps_path() -> Option<std::path::PathBuf> {
     if let Some(dir) = std::env::var_os("RUSTYFILES_CONFIG_DIR") {
         return Some(std::path::PathBuf::from(dir).join(WINDOWS_APPS_FILE));
     }
-    std::env::var_os("LOCALAPPDATA").map(|base| std::path::PathBuf::from(base).join("rustyfiles").join(WINDOWS_APPS_FILE))
+    std::env::var_os("LOCALAPPDATA").map(|base| std::path::PathBuf::from(base).join("rustyfiles-fork").join(WINDOWS_APPS_FILE))
 }
 
 pub const WINDOWS_APPS_FILE: &str = "dialog-windows-apps.txt";

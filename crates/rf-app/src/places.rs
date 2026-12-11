@@ -703,19 +703,9 @@ impl Places {
                     log::info!("places: {letter}: is gone; panes on it go Home");
                     crate::workspace::release_drive(letter, cx);
                 }
-                let mut pinned = pinned;
-                if let Some(explorer) = explorer {
-                    let current: Vec<PathBuf> = pinned.iter().map(|p| p.path.clone()).collect();
-                    if crate::quick_access::would_change(cx.global::<crate::settings::Settings>(), &explorer, &current) {
-                        let mut added = Vec::new();
-                        crate::settings::update(cx, |s| added = crate::quick_access::sync(s, &explorer, &current));
-                        for path in added {
-                            log::info!("quick access: {} is pinned here too", path.display());
-                            pinned.push(Pinned { title: rf_core::history::pin_name(&path), path, icon: L::Folder });
-                        }
-                    }
-                }
                 p.pinned = pinned;
+                // Explorer's Quick Access pins join the same list: one grid, the pins he made in Explorer beside the program's own
+                take_explorer_pins(p, explorer.clone(), cx);
                 p.user_folders = user_folders;
                 p.drives = drives;
                 p.libraries = libraries;
@@ -724,6 +714,13 @@ impl Places {
                 p.remember_read();
                 cx.notify();
             });
+            // The shell's Home folder can answer with nothing while Explorer is still coming up (a first start after signing in):
+            // read it once more. A machine whose pins do not show says why in its own log either way (see `take_explorer_pins`).
+            if explorer.as_ref().is_none_or(|e| e.is_empty()) {
+                cx.background_executor().timer(std::time::Duration::from_millis(2500)).await;
+                let again = cx.background_executor().spawn(async { rf_win::quick_access::read_pins() }).await;
+                let _ = this.update(cx, |p, cx| take_explorer_pins(p, again, cx));
+            }
             let (recent, tracking, cloud) = extras.await;
             let _ = this.update(cx, |p, cx| {
                 // (the cloud entries can take seconds: the watch may have read the recent items again meanwhile)
@@ -756,6 +753,32 @@ impl Places {
             *g = Some((self.pinned.clone(), self.user_folders.clone(), self.drives.clone(), self.libraries.clone(), self.network.clone(), self.cloud.clone()));
         }
     }
+}
+
+/// Takes Explorer's Quick Access pins into the pins, so they stand in the same grid as the program's own (see
+/// `crate::quick_access`), and logs what the shell answered: a machine where they do not show says why in its own log.
+fn take_explorer_pins(p: &mut Places, explorer: Option<Vec<PathBuf>>, cx: &mut Context<Places>) {
+    let Some(explorer) = explorer else {
+        log::info!("quick access: the shell folder could not be read, so nothing comes in from Explorer this time");
+        return;
+    };
+    let elevated = rf_elevate::win::is_elevated();
+    log::info!(
+        "quick access: {} folder(s) pinned in Explorer; this process runs {} (Explorer must be the same user, unelevated)",
+        explorer.len(),
+        if elevated { "as administrator" } else { "unelevated" }
+    );
+    let current: Vec<PathBuf> = p.pinned.iter().map(|x| x.path.clone()).collect();
+    if !crate::quick_access::would_change(cx.global::<crate::settings::Settings>(), &explorer, &current) {
+        return;
+    }
+    let mut added = Vec::new();
+    crate::settings::update(cx, |s| added = crate::quick_access::sync(s, &explorer, &current));
+    for path in added {
+        log::info!("quick access: {} is pinned here too", path.display());
+        p.pinned.push(Pinned { title: rf_core::history::pin_name(&path), path, icon: L::Folder });
+    }
+    cx.notify();
 }
 
 pub fn known_icon(k: KnownFolder) -> L {

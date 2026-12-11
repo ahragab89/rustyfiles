@@ -15,12 +15,12 @@ pub mod proto;
 #[cfg_attr(test, allow(dead_code))]
 mod ipc;
 
-/// One line to `%LOCALAPPDATA%/rustyfiles/dialog.log` (kept under 256 KB): which app asked,
+/// One line to `%LOCALAPPDATA%/rustyfiles-fork/dialog.log` (kept under 256 KB): which app asked,
 /// whether rustyfiles answered, and how the app read the result. For diagnosing apps.
 pub(crate) fn log(line: &str) {
     use std::io::Write;
     let Some(base) = std::env::var_os("LOCALAPPDATA") else { return };
-    let dir = std::path::PathBuf::from(base).join("rustyfiles");
+    let dir = std::path::PathBuf::from(base).join("rustyfiles-fork");
     let path = dir.join("dialog.log");
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > 256 << 10) {
         let _ = std::fs::remove_file(&path);

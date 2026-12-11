@@ -72,7 +72,7 @@ fn fill_new(root: &Path, dir: &Path) {
     if let Some(prev) = newest_sibling_data(root) {
         log::info!("portable: settings taken from {}", prev.display());
         first_fill(&prev, dir);
-    } else if let Some(old) = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("rustyfiles")) {
+    } else if let Some(old) = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(crate::identity::ID)) {
         first_fill(&old, dir);
         // (AppData's settings are the installed copy's: its tabs and window place are not this copy's)
         strip_inherited(&dir.join("settings.toml"));

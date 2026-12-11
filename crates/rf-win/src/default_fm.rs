@@ -36,9 +36,9 @@ pub fn enable(exe: &str, classes_root: &str) -> anyhow::Result<()> {
 /// Archive types rustyfiles browses, offered in Windows' Default apps and "Open with". Which
 /// app opens them is the user's choice (Windows keeps it signed; no program may set it).
 pub const ARCHIVE_EXTS: [&str; 9] = [".zip", ".7z", ".rar", ".tar", ".tgz", ".txz", ".tzst", ".tbz2", ".tbz"];
-const PROGID: &str = "rustyfiles.Archive";
+const PROGID: &str = crate::identity::ARCHIVE_PROGID;
 /// Name under RegisteredApplications (`ms-settings:defaultapps?registeredAppUser=rustyfiles`).
-pub const APP_NAME: &str = "rustyfiles";
+pub const APP_NAME: &str = crate::identity::REG_APP_NAME;
 
 /// `Software` for `Software\Classes` (tests use a scratch root).
 fn software_root(classes_root: &str) -> &str {
@@ -60,16 +60,16 @@ pub fn register_app(exe: &str, classes_root: &str) -> anyhow::Result<()> {
     base.create(format!(r"{PROGID}\shell\open\command"))?.set_string("", format!("\"{exe}\" \"%1\""))?;
     // the name and icon "Open with" / Default apps show for this handler
     let app = base.create(format!(r"{PROGID}\Application"))?;
-    app.set_string("ApplicationName", "rustyfiles")?;
+    app.set_string("ApplicationName", crate::identity::NAME)?;
     app.set_string("ApplicationIcon", format!("\"{exe}\",0"))?;
-    app.set_string("ApplicationCompany", "rustyfiles")?;
+    app.set_string("ApplicationCompany", crate::identity::NAME)?;
     for e in ARCHIVE_EXTS {
         base.create(format!(r"{e}\OpenWithProgids"))?.set_string(PROGID, "")?;
     }
     let root = software_root(classes_root);
-    let caps_path = format!(r"{root}\rustyfiles\Capabilities");
+    let caps_path = format!(r"{root}\{}\Capabilities", crate::identity::ID);
     let caps = CURRENT_USER.create(&caps_path)?;
-    caps.set_string("ApplicationName", "rustyfiles")?;
+    caps.set_string("ApplicationName", crate::identity::NAME)?;
     caps.set_string("ApplicationDescription", crate::tr::tr("Hızlı dosya yöneticisi"))?;
     let fa = caps.create("FileAssociations")?;
     for e in ARCHIVE_EXTS {
@@ -88,7 +88,7 @@ fn unregister_app(classes_root: &str) {
         }
     }
     let root = software_root(classes_root);
-    let _ = CURRENT_USER.remove_tree(format!(r"{root}\rustyfiles"));
+    let _ = CURRENT_USER.remove_tree(format!(r"{root}\{}", crate::identity::ID));
     if let Ok(k) = CURRENT_USER.open(format!(r"{root}\RegisteredApplications")) {
         let _ = k.remove_value(APP_NAME);
     }
@@ -115,7 +115,7 @@ fn verb_command(classes_root: &str, verb: &str) -> Option<String> {
 }
 
 fn ours(classes_root: &str, verb: &str) -> bool {
-    verb_command(classes_root, verb).is_some_and(|v| v.to_lowercase().contains("rustyfiles"))
+    verb_command(classes_root, verb).is_some_and(|v| v.to_lowercase().contains(crate::identity::ID))
 }
 
 /// Our old archive verb overrides go (another app's own ones stay).

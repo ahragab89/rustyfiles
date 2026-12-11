@@ -71,6 +71,17 @@ fn locales() {
 }
 
 fn main() {
+    // The one version string of this build, from the `VERSION` file at the root of the tree: the title bar, the About row,
+    // the release tag and the exe's file name are all made from it (`src/version.rs`, and the workflow reads the same file).
+    let manifest = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let version_file = manifest.join("../../VERSION");
+    println!("cargo:rerun-if-changed={}", version_file.display());
+    let fork_version = std::fs::read_to_string(&version_file)
+        .map(|s| s.trim().to_string())
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap());
+    println!("cargo:rustc-env=RF_VERSION={fork_version}");
     build_info();
     locales();
     println!("cargo:rerun-if-changed=rustyfiles.rc");
@@ -91,7 +102,7 @@ fn main() {
         let _ = std::fs::create_dir_all(&out_assets);
         let _ = std::fs::copy(dir.join("assets/rustyfiles.ico"), out_assets.join("rustyfiles.ico"));
         let _ = std::fs::copy(dir.join("assets/directlook.ico"), out_assets.join("directlook.ico"));
-        for (rc, bin) in [("rustyfiles.rc", "rustyfiles"), ("directlook.rc", "directlook")] {
+        for (rc, bin) in [("rustyfiles.rc", "rustyfiles-fork"), ("directlook.rc", "directlook")] {
             let text = std::fs::read_to_string(dir.join(rc)).expect("read .rc")
                 .replace("0,1,0,0", &commas)
                 .replace("\"0.1.0\"", &format!("\"{ver}\""));

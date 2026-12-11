@@ -133,10 +133,10 @@ pub enum Progress {
     Step { i: usize, n: usize, label: String },
 }
 
-/// `%LOCALAPPDATA%/rustyfiles/bench`: local, never the roaming settings folder (a roaming
+/// `%LOCALAPPDATA%/rustyfiles-fork/bench`: local, never the roaming settings folder (a roaming
 /// profile would carry 100 000 test files around).
 pub fn bench_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("rustyfiles").join("bench")
+    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join(rf_win::identity::ID).join("bench")
 }
 
 /// rustyfiles itself, started fresh with its own settings folder.

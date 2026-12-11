@@ -71,7 +71,7 @@ impl IFileDialogEvents_Impl for Sink_Impl {
 
 /// `probe --pick <pipe>`: stands in for rustyfiles' picker window. No window: the request is printed and answered.
 fn stand_in_picker(pipe: &str) {
-    use rustyfiles_dialog::proto::{Request, Response, read_msg, write_msg};
+    use rustyfiles_fork_dialog::proto::{Request, Response, read_msg, write_msg};
     let mut f = std::fs::OpenOptions::new().read(true).write(true).open(pipe).expect("the request's pipe");
     let req: Request = read_msg(&mut f).expect("a request");
     println!("PICKER mode {:?}, ok label {:?}, folder label {:?}", req.mode, req.ok_label, req.folder_label);
