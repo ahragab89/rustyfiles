@@ -154,10 +154,16 @@ ShotFull $window '4-menu-level1'
 # into the level's second row (its first is the folder itself, then Beta) and let its own level open
 [W]::SetCursorPos($rowX + 360, $rowY + 160) | Out-Null
 Start-Sleep 3
-ShotFull $window '5-menu-level2'
+ShotFull $window '5-menu-level2-hover'
+# the same row, clicked: a submenu row opens its submenu on a click too, and that tells a hover that did not arrive from a level that
+# did not open
+[W]::Click($rowX + 360, $rowY + 160, $false)
+Start-Sleep 3
+ShotFull $window '6-menu-level2-click'
 [W]::Key(0x1B)
 Start-Sleep 1
 Stop-Process -Id $app.proc.Id -Force
+Copy-Item (Join-Path $cfg 'rustyfiles.log') $out -ErrorAction SilentlyContinue
 Log 'light pass done'
 
 # ---- the dark theme: the runner's Windows is light, so "system" is what the shots above show; the dark look needs asking for

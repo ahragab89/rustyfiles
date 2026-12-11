@@ -1068,6 +1068,7 @@ impl MenuView {
             return;
         }
         let key = (*path).clone();
+        log::info!("menu-dirs: read {} for level {level}", key.display());
         self.dirs.insert(key.clone(), DirsLevel::Loading);
         let (tx, rx) = futures::channel::oneshot::channel();
         let dir = key.clone();
@@ -1083,8 +1084,14 @@ impl MenuView {
             let listed = rx.await.ok();
             let _ = this.update(cx, |m, cx| {
                 let rows = match listed {
-                    Some(Ok(dirs)) => dir_rows(&key, &open, dirs),
-                    _ => DirsLevel::Failed,
+                    Some(Ok(dirs)) => {
+                        log::info!("menu-dirs: {} has {} subfolders", key.display(), dirs.len());
+                        dir_rows(&key, &open, dirs)
+                    }
+                    _ => {
+                        log::info!("menu-dirs: {} could not be read", key.display());
+                        DirsLevel::Failed
+                    }
                 };
                 m.dirs.insert(key.clone(), rows);
                 cx.notify();
@@ -1150,6 +1157,7 @@ impl MenuView {
     }
 
     fn hover_row(&mut self, level: usize, ix: usize, is_sub: bool, cx: &mut Context<Self>) {
+        log::info!("menu-dirs: hover level {level} row {ix} sub {is_sub} open {:?}", self.open);
         self.hl = Some((level, ix));
         self.hover_gen += 1;
         let gen_ = self.hover_gen;
@@ -1171,6 +1179,7 @@ impl MenuView {
                 m.open.truncate(level);
                 if is_sub {
                     m.open.push(ix);
+                    log::info!("menu-dirs: open level {level} row {ix} -> open {:?}", m.open);
                     // a cascading folder menu's level reads its folder the first time it opens
                     m.ensure_dirs(level, ix, cx);
                 }
