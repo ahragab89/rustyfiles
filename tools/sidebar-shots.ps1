@@ -145,7 +145,9 @@ Start-Sleep 1
 [W]::Click($rowX, $rowY, $true)
 Start-Sleep 2
 ShotFull $window '3-menu-root'
-# down to the cascading row (Open, Open in new tab, then it) and open it
+# down to the cascading row and open it: the menu opens with nothing highlighted, so the first Down takes Open, the second
+# Open in new window, and the third the folder's own row, which is the cascade
+[W]::Key(0x28); Start-Sleep -Milliseconds 250
 [W]::Key(0x28); Start-Sleep -Milliseconds 250
 [W]::Key(0x28); Start-Sleep -Milliseconds 400
 ShotFull $window '4-menu-row'
