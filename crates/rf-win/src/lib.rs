@@ -50,6 +50,7 @@ pub mod foldersize;
 pub mod everything;
 pub mod sysparams;
 pub mod overlays;
+pub mod quick_access;
 pub mod press_activate;
 pub mod syncroots;
 pub mod git;

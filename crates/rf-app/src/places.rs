@@ -670,7 +670,10 @@ impl Places {
             let drives = rf_win::drives::visible_drives();
             let libraries = rf_win::libraries::list();
             let network = rf_win::network::network_shortcuts();
-            (pinned, user_folders, drives, libraries, network)
+            // The folders he pinned in Explorer's Quick Access, read here (COM and the shell block): they join the pins below,
+            // so the sidebar is one list and not two (he pins a folder in Explorer and it stands in the sidebar, as in Arke).
+            let explorer = rf_win::quick_access::read_pins();
+            (pinned, user_folders, drives, libraries, network, explorer)
         });
         let began = std::time::Instant::now();
         let extras = cx.background_spawn(async move {
@@ -681,7 +684,7 @@ impl Places {
             (recent, rf_win::dock::startrecent::recent_tracking_on(), load_cloud_and_wsl())
         });
         self._task = Some(cx.spawn(async move |this, cx| {
-            let (pinned, user_folders, drives, libraries, network) = work.await;
+            let (pinned, user_folders, drives, libraries, network, explorer) = work.await;
             // the names of the pinned folders and of the folders above them (the breadcrumb of a click on a pin), read off the UI
             // thread and not in the piece the sidebar waits for
             let pin_paths: Vec<PathBuf> = pinned.iter().chain(user_folders.iter().map(|(_, f)| f)).flat_map(|p| crate::nav_touch::label_paths(&p.path)).collect();
@@ -699,6 +702,18 @@ impl Places {
                 for letter in gone {
                     log::info!("places: {letter}: is gone; panes on it go Home");
                     crate::workspace::release_drive(letter, cx);
+                }
+                let mut pinned = pinned;
+                if let Some(explorer) = explorer {
+                    let current: Vec<PathBuf> = pinned.iter().map(|p| p.path.clone()).collect();
+                    if crate::quick_access::would_change(cx.global::<crate::settings::Settings>(), &explorer, &current) {
+                        let mut added = Vec::new();
+                        crate::settings::update(cx, |s| added = crate::quick_access::sync(s, &explorer, &current));
+                        for path in added {
+                            log::info!("quick access: {} is pinned here too", path.display());
+                            pinned.push(Pinned { title: rf_core::history::pin_name(&path), path, icon: L::Folder });
+                        }
+                    }
                 }
                 p.pinned = pinned;
                 p.user_folders = user_folders;

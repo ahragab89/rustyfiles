@@ -111,6 +111,23 @@ function ShotFull($window, $name) {
   Log "shot $name (full screen $($s.Width) x $($s.Height))"
 }
 
+# A crop of the window, doubled: the sidebar alone, so a tile can be read in a picture that fits beside a message.
+function ShotCrop($window, $name, $x, $y, $w, $h) {
+  [W]::SetForegroundWindow($window) | Out-Null
+  Start-Sleep -Milliseconds 700
+  $f = [W]::Frame($window)
+  $src = New-Object Drawing.Bitmap $w, $h
+  $g = [Drawing.Graphics]::FromImage($src)
+  $g.CopyFromScreen($f.l + $x, $f.t + $y, 0, 0, $src.Size)
+  $g.Dispose()
+  $big = New-Object Drawing.Bitmap ($w * 2), ($h * 2)
+  $g2 = [Drawing.Graphics]::FromImage($big)
+  $g2.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+  $g2.DrawImage($src, 0, 0, $big.Width, $big.Height)
+  $g2.Dispose(); $big.Save("$out\$name.png"); $big.Dispose(); $src.Dispose()
+  Log "shot $name (crop $x,$y $w x $h, doubled)"
+}
+
 function Start-App {
   $env:RUSTYFILES_CONFIG_DIR = $cfg
   $env:RUSTYFILES_MULTI_INSTANCE = '1'
@@ -130,6 +147,21 @@ function Start-App {
   return @{ proc = $proc; window = $window }
 }
 
+# ---- a folder pinned to Quick Access in Explorer itself, the way Explorer pins one ("Pin to Quick access"), so that the
+# sidebar can be seen taking it in: the app reads Explorer's pins and they stand beside the pins made in the app.
+$qaDir = Join-Path $root 'pins\Explorer Pin'
+New-Item -ItemType Directory -Force $qaDir | Out-Null
+try {
+  $shell = New-Object -ComObject Shell.Application
+  $shell.Namespace($qaDir).Self.InvokeVerb('pintohome')
+  Start-Sleep 3
+  $qa = $shell.Namespace('shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}')
+  $pinned = @($qa.Items() | ForEach-Object { "$($_.Path) pinned=$($_.ExtendedProperty('System.Home.IsPinned'))" })
+  Log "quick access: $($pinned -join ' | ')"
+} catch {
+  Log "quick access: pinning failed: $($_.Exception.Message)"
+}
+
 # ---- the light theme: the sidebar, then the cascading folder menu
 Write-Settings 'light'
 $app = Start-App
@@ -137,6 +169,8 @@ $window = $app.window
 Shot $window '1-sidebar'
 Start-Sleep 2
 Shot $window '2-sidebar'
+# the Favorites grid alone, doubled: the tile of the folder pinned in Explorer is the proof that the app took it in
+ShotCrop $window '9-explorer-pin' 0 118 264 336
 
 # The first row of the list (folders first: "Alpha"), then its menu, then the cascading row and two levels down. The offsets are from
 # the window's frame, measured on a shot of this same layout: the list's first row sits 182 px under the frame's top.
