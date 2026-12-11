@@ -78,6 +78,10 @@ foreach ($n in $names) {
   New-Item -ItemType Directory -Force $d | Out-Null
   $pins += "'" + $d + "'"
 }
+# The pin the menu shots walk: a folder with subfolders that have subfolders of their own, two levels down.
+foreach ($d in 'Alpha', 'Alpha\Beta', 'Alpha\Beta\Delta', 'Alpha\Beta\Epsilon', 'Alpha\Gamma', 'Zeta') {
+  New-Item -ItemType Directory -Force (Join-Path $root "pins\Books\$d") | Out-Null
+}
 function Write-Settings($theme) {
   $toml = "sidebar_tree = true`nsidebar_width = 248.0`ntheme = `"$theme`"`npinned = [" + ($pins -join ', ') + "]`n"
   Set-Content -Path (Join-Path $cfg 'settings.toml') -Value $toml -Encoding utf8
@@ -110,6 +114,8 @@ function ShotFull($window, $name) {
 function Start-App {
   $env:RUSTYFILES_CONFIG_DIR = $cfg
   $env:RUSTYFILES_MULTI_INSTANCE = '1'
+  # the app logs at warn and up by default; the menu's own lines (menu-dirs) are info, and the log comes back with the shots
+  $env:RUST_LOG = 'info'
   $proc = Start-Process (Join-Path $PWD 'target\release\rustyfiles.exe') -ArgumentList @($tree) -PassThru
   $window = [IntPtr]::Zero
   for ($i = 0; $i -lt 120 -and $window -eq [IntPtr]::Zero; $i++) {
@@ -135,31 +141,26 @@ Shot $window '2-sidebar'
 # The first row of the list (folders first: "Alpha"), then its menu, then the cascading row and two levels down. The offsets are from
 # the window's frame, measured on a shot of this same layout: the list's first row sits 182 px under the frame's top.
 $f = [W]::Frame($window)
-$rowX = $f.l + 400
-$rowY = $f.t + 182
-Log "frame $($f.l),$($f.t) - $($f.r),$($f.b); first row at $rowX,$rowY"
+Log "frame $($f.l),$($f.t) - $($f.r),$($f.b)"
+# The menu is opened on the sidebar's own tile for the Books pin (the first column of the grid, third row), not on the file list: a
+# level stands to the right of its parent, and three levels only fit on this screen's 1024 px when the menu starts at the left edge.
+# The clicks are the way through, as a pointer does it: the folder's own row opens its level, and a row of that level opens the next.
+$tileX = $f.l + 73
+$tileY = $f.t + 315
 [W]::SetForegroundWindow($window) | Out-Null
 Start-Sleep -Milliseconds 500
-[W]::Click($rowX, $rowY, $false)
-Start-Sleep 1
-[W]::Click($rowX, $rowY, $true)
+[W]::Click($tileX, $tileY, $true)
 Start-Sleep 2
 ShotFull $window '3-menu-root'
-# The menu opens at the cursor, so its rows are at fixed offsets from the click: the quick bar first, then a row every 32 px. The
-# folder's own row (the cascade) is the third of them, and the level it opens stands to the right of it. The pointer does the
-# walking: the keys go to the main window even after a level opens in a window of its own.
-[W]::SetCursorPos($rowX + 120, $rowY + 120) | Out-Null
+# the menu's first row stands 63 px under its top and a row every 32 px: Open, Open in new tab, Open in new window, then the folder's
+# own row, which is the cascade
+[W]::Click($f.l + 193, $f.t + 467, $false)
 Start-Sleep 3
 ShotFull $window '4-menu-level1'
-# into the level's second row (its first is the folder itself, then Beta) and let its own level open
-[W]::SetCursorPos($rowX + 360, $rowY + 160) | Out-Null
+# the level's first row is the folder itself, then its first subfolder: Alpha
+[W]::Click($f.l + 435, $f.t + 513, $false)
 Start-Sleep 3
-ShotFull $window '5-menu-level2-hover'
-# the same row, clicked: a submenu row opens its submenu on a click too, and that tells a hover that did not arrive from a level that
-# did not open
-[W]::Click($rowX + 360, $rowY + 160, $false)
-Start-Sleep 3
-ShotFull $window '6-menu-level2-click'
+ShotFull $window '5-menu-level2'
 [W]::Key(0x1B)
 Start-Sleep 1
 Stop-Process -Id $app.proc.Id -Force
