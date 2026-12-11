@@ -87,6 +87,9 @@ fn main() {
     println!("cargo:rerun-if-changed=rustyfiles.rc");
     println!("cargo:rerun-if-changed=directlook.rc");
     println!("cargo:rerun-if-changed=assets/rustyfiles.ico");
+    println!("cargo:rerun-if-changed=assets/rustyfiles-fork.ico");
+    println!("cargo:rerun-if-changed=assets/rustyfiles-fork-plain.ico");
+    println!("cargo:rerun-if-changed=assets/rustyfiles-fork-wordmark.svg");
     println!("cargo:rerun-if-changed=assets/directlook.ico");
     // each exe gets its own name (Windows shows FileDescription in Open with / Task Manager)
     // The .rc files say 0.1.0 as a placeholder: the version resource (Task Manager, Properties →
@@ -101,6 +104,7 @@ fn main() {
         let out_assets = out.join("assets");
         let _ = std::fs::create_dir_all(&out_assets);
         let _ = std::fs::copy(dir.join("assets/rustyfiles.ico"), out_assets.join("rustyfiles.ico"));
+        let _ = std::fs::copy(dir.join("assets/rustyfiles-fork.ico"), out_assets.join("rustyfiles-fork.ico"));
         let _ = std::fs::copy(dir.join("assets/directlook.ico"), out_assets.join("directlook.ico"));
         for (rc, bin) in [("rustyfiles.rc", "rustyfiles-fork"), ("directlook.rc", "directlook")] {
             let text = std::fs::read_to_string(dir.join(rc)).expect("read .rc")

@@ -125,6 +125,24 @@ pub fn set_min_size(hwnd: isize, size: Option<(u16, u16)>) {
 
 /// Dark or light window frame / system backdrop (Mica follows it), independent of the system
 /// setting — so the app's own Light / Dark choice also tints Mica.
+/// This window's icon, from the program's own icon table: 1 is the fork's mark with its green badge, 2 the same mark without
+/// it - the two halves of the blink that makes the window easy to find on the taskbar. The taskbar button, Alt+Tab and the
+/// window's own frame draw the window's icon, so all three follow.
+pub fn set_window_icon(hwnd: isize, resource: u16) {
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::WindowsAndMessaging::{ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, SendMessageW, WM_SETICON};
+    let h = HWND(hwnd as *mut _);
+    let Ok(module) = (unsafe { GetModuleHandleW(None) }) else { return };
+    let name = windows::core::PCWSTR(resource as usize as *const u16);
+    unsafe {
+        // (big: the taskbar and Alt+Tab; small: the title bar's corner)
+        for (which, cx, cy) in [(ICON_BIG, 0, 0), (ICON_SMALL, 16, 16)] {
+            let Ok(icon) = LoadImageW(Some(module.into()), name, IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR) else { continue };
+            let _ = SendMessageW(h, WM_SETICON, Some(WPARAM(which as usize)), Some(LPARAM(icon.0 as isize)));
+        }
+    }
+}
+
 /// The process's AppUserModelID: windows group under, and pins match, the shortcuts carrying
 /// the same id (not the exe path, which changes folder on every update).
 pub fn set_app_id(id: &str) {

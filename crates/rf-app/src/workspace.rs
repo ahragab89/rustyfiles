@@ -143,6 +143,11 @@ impl Tab {
 }
 
 pub struct Workspace {
+    /// The fork's badge is lit: the green dot on the window's icon is showing (it blinks while this window is not active, and
+    /// stays lit while it is, see `Workspace::new`).
+    badge_lit: bool,
+    /// This window is the active one, as its last activation change said.
+    window_active: bool,
     tabs: Vec<Tab>,
     /// Compact overlay (small, always-on-top window): the placement to restore on exit.
     compact: Option<CompactRestore>,
@@ -1331,6 +1336,7 @@ impl Workspace {
         })
         .detach();
         cx.observe_window_activation(window, |this: &mut Self, window, cx| {
+            this.window_active = window.is_window_active();
             if !window.is_window_active() {
                 // Key-up may be delivered to a different application after switching away.
                 this.parent_backspace.reset();
@@ -1341,6 +1347,27 @@ impl Workspace {
             }
             if crate::settings::windows_file_explorer_theme() {
                 cx.notify();
+            }
+        })
+        .detach();
+        // The fork's badge, blinking: the window's icon carries a small green dot, and while this window is not active the icon
+        // alternates between the dot and the plain mark (about a second each) so it is easy to find on the taskbar; while the
+        // window is active the dot stays. (The taskbar button and Alt+Tab draw the window's icon, so both follow.)
+        let badge_hwnd = crate::look::window::hwnd_of(window);
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(std::time::Duration::from_millis(1100)).await;
+            let lit = this
+                .update(cx, |w, cx| {
+                    let before = w.badge_lit;
+                    w.badge_lit = if w.window_active { true } else { !w.badge_lit };
+                    if w.badge_lit != before {
+                        cx.notify();
+                    }
+                    w.badge_lit
+                })
+                .ok();
+            if let Some(lit) = lit {
+                rf_win::window::set_window_icon(badge_hwnd, if lit { 1 } else { 2 });
             }
         })
         .detach();
@@ -1374,6 +1401,8 @@ impl Workspace {
         let shelf_sub = cx.subscribe_in(&shelf, window, |this, _, ev, window, cx| this.on_shelf_event(ev, window, cx));
 
         let mut this = Self {
+            badge_lit: true,
+            window_active: window.is_window_active(),
             tabs: Vec::new(),
             active: 0,
             closed: Vec::new(),
