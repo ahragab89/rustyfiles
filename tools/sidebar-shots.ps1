@@ -145,20 +145,16 @@ Start-Sleep 1
 [W]::Click($rowX, $rowY, $true)
 Start-Sleep 2
 ShotFull $window '3-menu-root'
-# down to the cascading row and open it: the menu opens with nothing highlighted, so the first Down takes Open, the second
-# Open in new window, and the third the folder's own row, which is the cascade
-[W]::Key(0x28); Start-Sleep -Milliseconds 250
-[W]::Key(0x28); Start-Sleep -Milliseconds 250
-[W]::Key(0x28); Start-Sleep -Milliseconds 400
-ShotFull $window '4-menu-row'
-[W]::Key(0x27)
+# The menu opens at the cursor, so its rows are at fixed offsets from the click: the quick bar first, then a row every 32 px. The
+# folder's own row (the cascade) is the third of them, and the level it opens stands to the right of it. The pointer does the
+# walking: the keys go to the main window even after a level opens in a window of its own.
+[W]::SetCursorPos($rowX + 120, $rowY + 120) | Out-Null
 Start-Sleep 3
-ShotFull $window '5-menu-one-level'
-# into the level's first subfolder and open that too
-[W]::Key(0x28); Start-Sleep -Milliseconds 400
-[W]::Key(0x27)
+ShotFull $window '4-menu-level1'
+# into the level's second row (its first is the folder itself, then Beta) and let its own level open
+[W]::SetCursorPos($rowX + 360, $rowY + 160) | Out-Null
 Start-Sleep 3
-ShotFull $window '6-menu-two-levels'
+ShotFull $window '5-menu-level2'
 [W]::Key(0x1B)
 Start-Sleep 1
 Stop-Process -Id $app.proc.Id -Force
